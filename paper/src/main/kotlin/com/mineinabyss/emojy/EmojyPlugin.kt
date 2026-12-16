@@ -31,8 +31,10 @@ class EmojyPlugin : JavaPlugin(), EmojyContext, DI {
     override val gifs: Array<Gif> get() = scope[EmojyMainModule].get()
     override val languages: Array<EmojyLanguage> get() = scope[EmojyMainModule].get()
     override val handler: IEmojyNMSHandler get() = scope[EmojyMainModule].get()
-    override val config: EmojyConfig get() = scope[EmojyMainModule].get()
-    override val templates: EmojyTemplates get() = scope[EmojyMainModule].get()
+    // Read from packet threads, so kept out of the DI lookup and swapped by EmojyMainModule on load and reload
+    @Volatile internal var loadedConfigs: LoadedConfigs? = null
+    override val config: EmojyConfig get() = (loadedConfigs ?: error("Emojy module not loaded")).config
+    override val templates: EmojyTemplates get() = (loadedConfigs ?: error("Emojy module not loaded")).templates
     override val generator: EmojyGenerator get() = scope[EmojyMainModule].get()
     override val spaceFont get() = config.spaceFont
     override val requirePermissions get() = config.requirePermissions
@@ -61,5 +63,7 @@ class EmojyPlugin : JavaPlugin(), EmojyContext, DI {
     override fun onDisable() {
         di.close()
     }
+
+    internal class LoadedConfigs(val config: EmojyConfig, val templates: EmojyTemplates)
 }
 

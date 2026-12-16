@@ -26,6 +26,9 @@ val EmojyMainModule = module("emojy") {
     single<Array<Emote>> { get<Emotes>().resolve(get(), get()) }
     single<Array<Gif>> { get<Gifs>().gifs.map { it.resolve(get()) }.toTypedArray() }
     val plugin = plugin
+    val emojyPlugin = plugin as EmojyPlugin
+    emojyPlugin.loadedConfigs = EmojyPlugin.LoadedConfigs(get(), get())
+    addCloseable { emojyPlugin.loadedConfigs = null }
     single<IEmojyNMSHandler> { EmojyNMSHandlers.setup(plugin) }
     single<Array<EmojyLanguage>> {
         get<EmojyConfig>().supportedLanguages.map { langKey ->
