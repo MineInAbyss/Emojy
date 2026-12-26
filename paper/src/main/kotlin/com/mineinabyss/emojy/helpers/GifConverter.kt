@@ -8,10 +8,10 @@ import team.unnamed.creative.base.Writable
 import team.unnamed.creative.metadata.Metadata
 import team.unnamed.creative.metadata.animation.AnimationMeta
 import team.unnamed.creative.texture.Texture
-import java.awt.AlphaComposite
 import java.awt.Image
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.nio.IntBuffer
 import javax.imageio.ImageIO
 import kotlin.math.min
 
@@ -39,14 +39,16 @@ class GifConverter(val gif: Gif, val resourcePack: ResourcePack) {
 
     private fun createSpritesheet(frames: List<BufferedImage>): Texture {
         val (width, height) = frames.first().let { it.width to it.height }
-        val spritesheet = BufferedImage(width, frames.size * height, BufferedImage.TYPE_INT_ARGB)
-        val g = spritesheet.createGraphics()
-        g.composite = AlphaComposite.Src
+        val isSprite = gif.type == Gif.GifType.SPRITE
+        val pixels = frames.map { IntBuffer.wrap(it.getRGB(0, 0, width, height, null, 0, width)) }
+        val sheetFrames = if (isSprite) pixels.distinct() else pixels
 
-        frames.forEachIndexed { i, frame ->
-            g.drawImage(frame, 0, i * height, width, height, null)
+        // Deflate only looks 32 KB back, so a frame can reuse data from the previous one when side by side, but rarely when stacked
+        val (columns, rows) = if (isSprite) sheetFrames.size to 1 else 1 to sheetFrames.size
+        val spritesheet = BufferedImage(width * columns, height * rows, BufferedImage.TYPE_INT_ARGB)
+        sheetFrames.forEachIndexed { i, frame ->
+            spritesheet.setRGB(i % columns * width, i / columns * height, width, height, frame.array(), 0, width)
         }
-        g.dispose()
 
         val data = Writable.bytes(runCatching {
             ByteArrayOutputStream().use { out ->
@@ -55,8 +57,9 @@ class GifConverter(val gif: Gif, val resourcePack: ResourcePack) {
             }
         }.onFailure { it.printStackTrace() }.getOrDefault(byteArrayOf()))
 
-        return if (gif.type == Gif.GifType.SPRITE) {
-            val meta = AnimationMeta.animation().width(width).height(height).build()
+        return if (isSprite) {
+            val frameIndexes = pixels.map(sheetFrames::indexOf).toIntArray()
+            val meta = AnimationMeta.animation().width(width).height(height).frames(*frameIndexes).build()
             Texture.texture(gif.framePath.appendSuffix(".png"), data, Metadata.metadata().addPart(meta).build())
         } else Texture.texture(gif.framePath.appendSuffix(".png"), data)
     }
